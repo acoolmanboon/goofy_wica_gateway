@@ -12,6 +12,7 @@
 #include "drivers/clock.h"
 #include "drivers/delay.h"
 #include "drivers/usart.h"
+#include "drivers/spi.h"
 
 #ifndef GOOFY_HAL_STM32F1XX_INCLUDE_H_
 #define GOOFY_HAL_STM32F1XX_INCLUDE_H_

@@ -23,12 +23,12 @@ typedef enum {
 	CLOCK_OSCILLATOR_PLL = 0x02,
 } CLOCK_OSCILLATOR;
 
-static inline void ENABLE_CSS() {
-	RCC->CR |= RCC_CR_CSSON_Msk;
+static inline void ENABLE_CSS(void) {
+	RCC->CR |= RCC_CR_CSSON;
 }
 
-static inline void DISABLE_CSS() {
-	RCC->CR &=~RCC_CR_CSSON_Msk;
+static inline void DISABLE_CSS(void) {
+	RCC->CR &=~RCC_CR_CSSON;
 }
 
 static inline void ENABLE_OSCILLATOR(CLOCK_OSCILLATOR_OFFSET oscillator) {
@@ -42,8 +42,8 @@ static inline void DISABLE_OSCILLATOR(CLOCK_OSCILLATOR_OFFSET oscillator) {
 }
 
 static inline void SWITCH_SYSTEM_CLOCK(CLOCK_OSCILLATOR oscillator) {
-	RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW_Msk) | oscillator;
-	while ((RCC->CFGR & RCC_CFGR_SWS_Msk) != (oscillator << 2U));
+	RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW) | oscillator;
+	while ((RCC->CFGR & RCC_CFGR_SWS) != (oscillator << 2U));
 }
 
 // PLL stuff
@@ -88,35 +88,35 @@ typedef enum {
 
 // Listen you baka.. Don't use these functions, if you're gonna configure the PLL, use the PLL_CONFIGURE function instead, okay?! It's not like I care about your code being optimized, baka!
 static inline void PLL_SET_APB1_PRESCALER(APB_PRESCALER prescaler) {
-	RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_PPRE1_Msk) | prescaler;
+	RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_PPRE1) | prescaler;
 }
 
 static inline void PLL_SET_APB2_PRESCALER(APB_PRESCALER prescaler) {
-	RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_PPRE2_Msk) | (prescaler << 3);
+	RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_PPRE2) | (prescaler << 3);
 }
 
 static inline void PLL_SET_AHB_PRESCALER(AHB_PRESCALER prescaler) {
-	RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_HPRE_Msk) | prescaler;
+	RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_HPRE) | prescaler;
 }
 
 static inline void PLL_SET_MULTIPLIER(PLL_MULTIPLIER multiplier) {
-	RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_PLLMULL_Msk) | multiplier;
+	RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_PLLMULL) | multiplier;
 }
 
-static inline void PLL_ENABLE_HSE_DIVIDER() {
-	RCC->CFGR |= RCC_CFGR_PLLXTPRE_Msk;
+static inline void PLL_ENABLE_HSE_DIVIDER(void) {
+	RCC->CFGR |= RCC_CFGR_PLLXTPRE;
 }
 
-static inline void PLL_DISABLE_HSE_DIVIDER() {
-	RCC->CFGR &= ~RCC_CFGR_PLLXTPRE_Msk;
+static inline void PLL_DISABLE_HSE_DIVIDER(void) {
+	RCC->CFGR &= ~RCC_CFGR_PLLXTPRE;
 }
 
-static inline void PLL_SET_CLOCK_SOURCE_HSI() {
-	RCC->CFGR &= ~RCC_CFGR_PLLSRC_Msk;
+static inline void PLL_SET_CLOCK_SOURCE_HSI(void) {
+	RCC->CFGR &= ~RCC_CFGR_PLLSRC;
 }
 
-static inline void PLL_SET_CLOCK_SOURCE_HSE() {
-	RCC->CFGR |= RCC_CFGR_PLLSRC_Msk;
+static inline void PLL_SET_CLOCK_SOURCE_HSE(void) {
+	RCC->CFGR |= RCC_CFGR_PLLSRC;
 }
 
 // F-fine, listen up... I'm only telling you this because I don't want you wasting time, got it?! Use this function instead if you're configuring the PLL all at once. H-hmph, it's not like I care whether you write clean code or not! Still, if the compiler optimizes it properly, it'll use way fewer instructions... s-so don't go blaming me if you ignore it, baka!
@@ -130,7 +130,7 @@ typedef enum {
 	PLL_HSE_DIVIDER_2 = 0x00020000,
 } PLL_HSE_DIVIDER;
 
-#define PLL_CONFIG_MASK (RCC_CFGR_HPRE_Msk | RCC_CFGR_PPRE1_Msk | RCC_CFGR_PPRE2_Msk | RCC_CFGR_PLLSRC_Msk | RCC_CFGR_PLLXTPRE_Msk | RCC_CFGR_PLLMULL_Msk)
+#define PLL_CONFIG_MASK (RCC_CFGR_HPRE | RCC_CFGR_PPRE1 | RCC_CFGR_PPRE2 | RCC_CFGR_PLLSRC | RCC_CFGR_PLLXTPRE | RCC_CFGR_PLLMULL)
 
 static inline void PLL_CONFIGURE(APB_PRESCALER APB1, APB_PRESCALER APB2, AHB_PRESCALER AHB, PLL_MULTIPLIER PLL, PLL_CLOCK_SOURCE PLL_source, PLL_HSE_DIVIDER PLL_divider) {
 	RCC->CFGR = (RCC->CFGR & ~PLL_CONFIG_MASK) | (APB1 | APB2 | AHB | PLL | PLL_source | PLL_divider);

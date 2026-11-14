@@ -3,49 +3,12 @@
 #include "main.h"
 
 #include "../GoofyHAL_STM32F1XX/include.h"
+#include "../sx1262/src/sx126x.h"
 
-#define IDK_PORT IO_PORT_B // this is because the devboard has the KEY and LED both on the same port
-#define LED_PIN 11
-#define KEY_PIN 12
-
-#define USART_PORT IO_PORT_A
-#define USART_TX_PIN 9
-#define USART_RX_PIN 10
-
-#define LCC68_NSS_PORT   IO_PORT_A
-#define LCC68_NSS_PIN    4
-
-#define LCC68_SCK_PORT   IO_PORT_A
-#define LCC68_SCK_PIN    5
-
-#define LCC68_MOSI_PORT  IO_PORT_A
-#define LCC68_MOSI_PIN   7
-
-#define LCC68_MISO_PORT  IO_PORT_A
-#define LCC68_MISO_PIN   6
-
-
-#define LCC68_NRST_PORT IO_PORT_A
-#define LCC68_NRST_PIN  3
-
-#define LCC68_BUSY_PORT IO_PORT_A
-#define LCC68_BUSY_PIN  2
-
-
-
-#define LCC68_DIO1_PORT IO_PORT_C
-#define LCC68_DIO1_PIN  15
-
-#define LCC68_RXEN_PORT IO_PORT_A
-#define LCC68_RXEN_PIN  1
-
-#define LCC68_TXEN_PORT IO_PORT_A
-#define LCC68_TXEN_PIN  0
-
-
+#define SX1262_WAIT_BUSY() while(!READ_IO_PORT(LCC68_BUSY_PORT, LCC68_BUSY_PIN)) {}
 
 void USART1_Write(char ch) {
-    while (!(USART1->SR & USART_SR_TXE_Msk));
+    while (!(USART1->SR & USART_SR_TXE));
     USART1->DR = (ch & 0xFF);
 }
 
@@ -62,6 +25,15 @@ void USART1_IRQHandler(void) {
     }
 }
 
+void ENABLE_TX(void) {
+	CLEAR_IO_PORT(LCC68_RXEN_PORT, LCC68_RXEN_PIN);
+	WRITE_IO_PORT(LCC68_TXEN_PORT, LCC68_TXEN_PIN);
+}
+
+void ENABLE_RX(void) {
+	CLEAR_IO_PORT(LCC68_TXEN_PORT, LCC68_TXEN_PIN);
+	WRITE_IO_PORT(LCC68_RXEN_PORT, LCC68_RXEN_PIN);
+}
 
 int main(void)
 {    
@@ -86,7 +58,6 @@ int main(void)
 	SYSTICK_INIT(72000000UL);
 
 	// enable the debugging ports
-
 	ENABLE_IO_PORT(IDK_PORT); // ENABLE GPIOB
 	SETUP_IO_PORT(IDK_PORT, LED_PIN, IO_PORT_MODE_OUTPUT_2MHZ, IO_PORT_CONFIG_OUTPUT_PUSH_PULL);
 	SETUP_IO_PORT(IDK_PORT, KEY_PIN, IO_PORT_MODE_INPUT, IO_PORT_CONFIG_INPUT_PULL_UP);
@@ -94,7 +65,6 @@ int main(void)
 	WRITE_IO_PORT(IDK_PORT, LED_PIN);
 
 	// setup USART and send text
-
 	ENABLE_IO_PORT(USART_PORT);
 	SETUP_IO_PORT(USART_PORT, USART_TX_PIN, IO_PORT_MODE_OUTPUT_50MHZ, IO_PORT_CONFIG_OUTPUT_ALTERNATE_PUSH_PULL);
 	SETUP_IO_PORT(USART_PORT, USART_RX_PIN, IO_PORT_MODE_INPUT, IO_PORT_CONFIG_INPUT_FLOATING);
@@ -106,22 +76,77 @@ int main(void)
 	ENABLE_USART_TRANSMITTER();
 	ENABLE_USART_RECEIVER();
 
-	USART1->CR1 |= USART_CR1_RXNEIE;
+	USART1->CR1 |= USART_CR1_RXNEIE; // enable interrupt
 	NVIC_EnableIRQ(USART1_IRQn);
 
 	USART1_SendString("Hello, senpai.. HUH?! WHAT? Me- Liking YOU?! HMPH! Seriously? You really think I would like a BAKA like you? W-What? O-Okay.. Fine.. Maybe I do like you a little bit, baka. BUT NOT THAT MUCH!! \n\r");
 
 	// time for pain LORAA!!!!
+	// honestly on making it so that you can setup a bunch of pins at once but this is already overkill
+	// maybe when i actually transmit something
 	SETUP_IO_PORT(LCC68_BUSY_PORT, LCC68_BUSY_PIN, IO_PORT_MODE_INPUT, IO_PORT_CONFIG_INPUT_PULL_UP);
-	SYSTICK_DELAY_MS(20);
+	SX1262_WAIT_BUSY()
 	SETUP_IO_PORT(LCC68_NRST_PORT, LCC68_NRST_PIN, IO_PORT_MODE_OUTPUT_50MHZ, IO_PORT_CONFIG_OUTPUT_PUSH_PULL);
 	SETUP_IO_PORT(LCC68_RXEN_PORT, LCC68_RXEN_PIN, IO_PORT_MODE_OUTPUT_50MHZ, IO_PORT_CONFIG_OUTPUT_PUSH_PULL);
 	SETUP_IO_PORT(LCC68_TXEN_PORT, LCC68_TXEN_PIN, IO_PORT_MODE_OUTPUT_50MHZ, IO_PORT_CONFIG_OUTPUT_PUSH_PULL);
 
+	WRITE_IO_PORT(LCC68_NRST_PORT, LCC68_NRST_PIN);
+	WRITE_IO_PORT(LCC68_RXEN_PORT, LCC68_RXEN_PIN);
+	WRITE_IO_PORT(LCC68_TXEN_PORT, LCC68_TXEN_PIN);
+	SYSTICK_DELAY_MS(20);
+
+    sx126x_reset(NULL);
+    sx126x_wakeup(NULL);
+
+    sx126x_set_standby(NULL, SX126X_STANDBY_CFG_RC);
+    sx126x_set_standby(NULL, SX126X_STANDBY_CFG_XOSC);
+
+    sx126x_set_reg_mode(NULL, SX126X_REG_MODE_DCDC);
+
+    sx126x_set_buffer_base_address(NULL,0x00,0x00);
+
+	sx126x_set_pkt_type(NULL, SX126X_PKT_TYPE_LR_FHSS);
+	sx126x_set_trimming_capacitor_values(NULL,0x4,0x2f);
+
+    sx126x_mod_params_lora_t params = {
+    		.bw = RADIO_BANDWIDTH,
+			.sf = RADIO_SPREADING_FACTOR,
+			.cr = RADIO_CODING_RATE,
+			.ldro = RADIO_LDRO
+    };
+    sx126x_set_lora_mod_params(NULL, &params);
 
 
+    sx126x_pkt_params_lora_t params2 = {
+    		.crc_is_on = RADIO_CRC,
+			.header_type = RADIO_HEADER,
+			.invert_iq_is_on = 0,
+			.pld_len_in_bytes = 0xFF,
+			.preamble_len_in_symb = RADIO_PREAMBLE
+    };
+    sx126x_set_lora_pkt_params(NULL, &params2);
 
+    sx126x_pa_cfg_params_t params3 = {
+    		.device_sel = 0x00,
+			.hp_max = 0x07,
+			.pa_duty_cycle = 0x04,
+			.pa_lut = 0x01
+    };
+    sx126x_set_pa_cfg(NULL, &params3);
 
+    sx126x_set_dio_irq_params(NULL, SX126X_IRQ_RX_DONE | SX126X_IRQ_TX_DONE,SX126X_IRQ_RX_DONE | SX126X_IRQ_TX_DONE, SX126X_IRQ_NONE, SX126X_IRQ_NONE);
+    sx126x_clear_irq_status(NULL, SX126X_IRQ_ALL);
+
+	sx126x_set_tx_params(NULL, RADIO_TX_DBM, SX126X_RAMP_200_US);
+	sx126x_set_rf_freq(NULL, RADIO_FREQ);
+
+	sx126x_set_rx(NULL, 2);
+	sx1262SetOperatingMode(MODE_RX);
+	ENABLE_RX();
+
+	SYSTICK_DELAY_MS(250);
+
+	USART1_SendString("IT WORKS! \n\r");
 	// test function : turn a LED on when you press the key
 	while (1) {
 		if (READ_IO_PORT(IDK_PORT, KEY_PIN)) {

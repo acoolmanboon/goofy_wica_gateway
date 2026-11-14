@@ -9,24 +9,24 @@
 #define GOOFYHAL_STM32F1XX_DRIVERS_DELAY_H_
 
 
-void SYSTICK_INIT(unsigned long int frequency)
+static inline void SYSTICK_INIT(unsigned long int frequency)
 {
     SysTick->CTRL = 0;
     SysTick->LOAD = (frequency / 1000000UL) - 1;
     SysTick->VAL = 0;
 
-    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
+    SysTick->CTRL = SysTick_CTRL_CLKSOURCE | SysTick_CTRL_ENABLE;
 }
 
-void SYSTICK_DELAY_US(uint32_t us)
+static inline void SYSTICK_DELAY_US(uint32_t us)
 {
     while (us--)
     {
-        while (!(SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk));
+        while (!(SysTick->CTRL & SysTick_CTRL_COUNTFLAG));
     }
 }
 
-void SYSTICK_DELAY_MS(uint32_t ms)
+static inline void SYSTICK_DELAY_MS(uint32_t ms)
 {
     while (ms--)
     {
