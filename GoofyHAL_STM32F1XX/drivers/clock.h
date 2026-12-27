@@ -42,8 +42,8 @@ static inline void DISABLE_OSCILLATOR(CLOCK_OSCILLATOR_OFFSET oscillator) {
 }
 
 static inline void SWITCH_SYSTEM_CLOCK(CLOCK_OSCILLATOR oscillator) {
-	RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW) | oscillator;
-	while ((RCC->CFGR & RCC_CFGR_SWS) != (oscillator << 2U));
+	RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW) | (uint32_t)oscillator;
+	while ((RCC->CFGR & RCC_CFGR_SWS) != ((uint32_t)oscillator << 2U));
 }
 
 // PLL stuff

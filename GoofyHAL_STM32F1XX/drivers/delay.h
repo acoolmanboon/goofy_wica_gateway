@@ -26,12 +26,4 @@ static inline void SYSTICK_DELAY_US(uint32_t us)
     }
 }
 
-static inline void SYSTICK_DELAY_MS(uint32_t ms)
-{
-    while (ms--)
-    {
-    	SYSTICK_DELAY_US(1000);
-    }
-}
-
 #endif /* GOOFYHAL_STM32F1XX_DRIVERS_DELAY_H_ */

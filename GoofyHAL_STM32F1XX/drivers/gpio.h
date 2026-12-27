@@ -50,10 +50,15 @@ static inline void DISABLE_IO_PORT(IO_PORT port) {
 
 static inline void SETUP_IO_PORT(IO_PORT port, uint8_t pin, IO_PORT_MODE mode, IO_PORT_CONFIG config) {
 	GPIO_TypeDef* gpioRegister = (GPIO_TypeDef*)(0x40010000UL + (0x400UL * port));
+
+	uint32_t shift = ((uint32_t)pin & 7U) * 4U;
+	uint32_t mask = UINT32_C(0x0F) << shift;
+	uint32_t value = ((uint32_t)mode | (uint32_t)config) << shift;
+
 	if (pin < 8) {
-		gpioRegister->CRL = (gpioRegister->CRL & ~(0x0F << (pin << 2))) | ((mode | config) << (pin << 2));
+	    gpioRegister->CRL = (gpioRegister->CRL & ~mask) | value;
 	} else {
-		gpioRegister->CRH = (gpioRegister->CRH & ~(0x0F << ((pin - 8) << 2))) | ((mode | config) << ((pin - 8) << 2));
+	    gpioRegister->CRH = (gpioRegister->CRH & ~mask) | value;
 	}
 	if (config == IO_PORT_CONFIG_INPUT_PULL_UP)
 		gpioRegister->BSRR = (1U << pin);
