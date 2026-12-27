@@ -3,16 +3,16 @@
 
 // radio parameters
 #define RADIO_FREQ             922500000UL  // Example only; choose a legal frequency
-#define RADIO_BANDWIDTH        SX126X_LORA_BW_031
-#define RADIO_SPREADING_FACTOR SX126X_LORA_SF10
-#define RADIO_CODING_RATE      SX126X_LORA_CR_4_6
-#define RADIO_LDRO             1
-#define RADIO_CRC              1
-#define RADIO_HEADER           SX126X_LORA_PKT_EXPLICIT
+#define RADIO_BANDWIDTH        SX1262_LORA_BW_031
+#define RADIO_SPREADING_FACTOR SX1262_LORA_SF10
+#define RADIO_CODING_RATE      SX1262_LORA_CR_4_6
+#define RADIO_LDRO             SX1262_ENABLE
+#define RADIO_CRC              SX1262_ENABLE
+#define RADIO_HEADER           SX1262_LORA_HEADER_EXPLICIT
 #define RADIO_PREAMBLE         6
 #define RADIO_RAMP_TIME 	   SX126X_RAMP_3400_US
 
-#define RADIO_TX_DBM           17
+#define RADIO_TX_DBM           17 // implement a hal or smth
 
 #define RADIO_RX_TIMEOUT       0xFFFFFF
 #define RADIO_TX_TIMEOUT       0xFFFFFF

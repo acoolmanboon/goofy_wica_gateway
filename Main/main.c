@@ -4,6 +4,13 @@
 
 #include "../GoofyHAL_STM32F1XX/include.h"
 #include "../GoofyHAL_SX1262/include.h"
+
+#define RADIO_IRQ_MASK ( \
+    SX126X_IRQ_RX_DONE    | \
+    SX126X_IRQ_TX_DONE    | \
+    SX126X_IRQ_CRC_ERROR  | \
+    SX126X_IRQ_TIMEOUT    | \
+    SX126X_IRQ_HEADER_ERROR )
 void USART1_Write(char ch) {
     while (!(USART1->SR & USART_SR_TXE));
     USART1->DR = (ch & 0xFF);
@@ -100,7 +107,25 @@ int main(void)
 
 	USART1_SendString("Resetted SX1262\n");
 
-	SX1262_SetStandby(0, standby_mode);
+	SX1262_SetStandby(0, SX1262_STANDBY_RC);
+	SX1262_SetRegulatorMode(0, SX1262_REGULATOR_DCDC);
+	SX1262_CalibrateImage(debug_buffer, 0xE1, 0xE9);
+	SX1262_SetStandby(0, SX1262_FALLBACK_STANDBY_XOSC);
+	SX1262_SetBufferBaseAddress(0, 0x00, 0x00);
+	SX1262_SetPacketType(0, SX1262_PACKET_LORA);
+	SX1262_WriteRegister(0, 0x0911 , 0x042f, 4); //i have no idea what im doing oh my god
+
+	SX1262_SetLoraModulationParams(0, RADIO_SPREADING_FACTOR, RADIO_BANDWIDTH, RADIO_CODING_RATE, RADIO_LDRO);
+	SX1262_SetLoraPacketParams(0, RADIO_PREAMBLE, RADIO_HEADER, 16, RADIO_CRC, SX1262_LORA_IQ_STANDARD);
+
+	SX1262_SetPaConfig(0, 0x02, 0x03);
+	SX1262_SetTxParams(0, 22, SX1262_RAMP_800_US);
+	SX1262_SetRfFrequency(0, RADIO_FREQ);
+	SX1262_ClearIrqStatus(0, SX1262_IRQ_ALL);
+	SX1262_SetDioIrqParams(0, RADIO_IRQ_MASK, RADIO_IRQ_MASK, 0, 0);
+
+
+
 
 	// test function : turn a LED on when you press the key
 	while (1) {
