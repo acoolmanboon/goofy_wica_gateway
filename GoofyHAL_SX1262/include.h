@@ -6,8 +6,8 @@
  */
 
 
-// this exists so that the user can implement how their data is sent
-#include "sx1262.h"
+// check the config.h file you need to implement your own SPI system
+#include "drivers/sx1262.h"
 
 #ifndef GOOFYHAL_SX1262_INCLUDE_H_
 #define GOOFYHAL_SX1262_INCLUDE_H_

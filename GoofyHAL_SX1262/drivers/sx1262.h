@@ -1,13 +1,8 @@
-/*
- * sx1262.h
- *
- *  Created on: Dec 26, 2026
- *      Author: User
- */
+#ifndef GOOFYHAL_SX1262_SX1262_H
+#define GOOFYHAL_SX1262_SX1262_H
 
-#ifndef GOOFYHAL_SX1262_SX1262_H_
-#define GOOFYHAL_SX1262_SX1262_H_
-
+#include <stddef.h>
+#include <stdint.h>
 #include "config.h"
 
 typedef enum {
@@ -53,7 +48,6 @@ typedef enum {
     SX1262_OPCODE_GET_DEVICE_ERRORS          = 0x17,
     SX1262_OPCODE_CLEAR_DEVICE_ERRORS        = 0x07
 } SX1262_OPCODE;
-
 
 typedef enum {
     SX1262_DISABLE = 0,
@@ -252,15 +246,14 @@ typedef enum {
 } SX1262_CAD_SYMBOLS;
 
 typedef enum {
+    SX1262_TIMEOUT_NONE = 0x000000,
+    SX1262_RX_TIMEOUT_CONTINUOUS = 0xFFFFFF
+} SX1262_TIMEOUT;
+
+typedef enum {
     SX1262_CAD_ONLY = 0x00,
     SX1262_CAD_RX = 0x01
 } SX1262_CAD_EXIT_MODE;
-
-typedef enum {
-    SX1262_RX_SINGLE = 0x000000,
-    SX1262_RX_CONTINUOUS = 0xFFFFFF,
-    SX1262_TX_NO_TIMEOUT = 0x000000
-} SX1262_TIMEOUT;
 
 typedef enum {
     SX1262_ERROR_RC64K_CAL = 1 << 0,
@@ -273,9 +266,53 @@ typedef enum {
     SX1262_ERROR_PA_RAMP = 1 << 8
 } SX1262_DEVICE_ERROR;
 
+// the comments below are the description from sx1262 datasheet
+typedef enum {
+	SX1262_COMMAND_STATUS_RESERVED = 0x0,
+
+	SX1262_COMMAND_STATUS_DATA_AVAILABLE_TO_HOST = 0x2,
+	// A packet has been successfully received and data can be retrieved
+	SX1262_COMMAND_STATUS_TIMEOUT = 0x3,
+	// A transaction from host took too long to complete and triggered an internal watchdog. The watchdog mechanism can be disabled by host; it is meant to ensure all outcomes are flagged to the host MCU.
+	SX1262_COMMAND_STATUS_PROCESSING_ERROR = 0x0,
+	// Processor was unable to process command either because of an invalid opcode or because an incorrect number of parameters has been provided.
+	SX1262_COMMAND_STATUS_FAILED_TO_EXECUTE = 0x0,
+	// The command was successfully processed, however the chip could not execute the command; for instance it was unable to enter the specified device mode or send the requested data
+	SX1262_COMMAND_STATUS_TX_DONE
+	// The transmission of the current packet has been terminated
+} SX1262_COMMAND_STATUS;
+
+typedef enum {
+	SX1262_CHIP_MODE_UNUSED = 0x0,
+
+	SX1262_CHIP_MODE_STDBY_RC = 0x10,
+	// Standby mode, using the RC oscillator.
+	SX1262_CHIP_MODE_STDBY_XOSC = 0x18,
+	// Standby mode, using the external crystal oscillator
+	SX1262_CHIP_MODE_FS = 0x20,
+	// Radio is in frequency synthesis mode.
+	SX1262_CHIP_MODE_RX = 0x28,
+	// Radio is in receive mode.
+	SX1262_CHIP_MODE_TX = 0x30,
+	// Radio is in transmitting mode.
+} SX1262_CHIP_MODE;
+
+static inline SX1262_COMMAND_STATUS SX1262_DecodeCommandStatus(uint8_t status) {
+    return (SX1262_COMMAND_STATUS)((status >> 1) & 0x07U);
+}
+
+static inline SX1262_CHIP_MODE SX1262_DecodeChipMode(uint8_t status) {
+    return (SX1262_CHIP_MODE)((status >> 4) & 0x07U);
+}
+
 static inline void SX1262_WAIT_READY(void) {
-    while (SX1262_READ_BUSY()) {
-    }
+    while (SX1262_READ_BUSY()) {}
+}
+
+static inline void SX1262_RESET(void) {
+	SX1262_RESET_ON();
+	SX1262_DELAY_US(500);
+	SX1262_RESET_OFF();
 }
 
 static inline void SX1262_WAKE(void) {
@@ -286,120 +323,163 @@ static inline void SX1262_WAKE(void) {
     SX1262_DELAY_US(1);
 }
 
-static inline void SX1262_WRITE_COMMAND(
-    SX1262_OPCODE opcode,
-    const uint8_t *data,
-    uint32_t length
-) {
+static inline void SX1262_SEND_OPCODE(SX1262_OPCODE opcode) {
     SX1262_WAIT_READY();
     SX1262_CS_LOW();
-    SX1262_TRANSFER_BYTE((uint8_t)opcode);
+    (void)SX1262_TRANSFER_BYTE((uint8_t)opcode);
+    SX1262_CS_HIGH();
+    SX1262_DELAY_US(1);
+}
+
+static inline void SX1262_WRITE_COMMAND(
+    SX1262_OPCODE opcode,
+    const uint8_t *params,
+    uint8_t *debug_buffer,
+    uint32_t length
+) {
+#ifndef SX1262_DEBUG
+    (void)debug_buffer;
+#endif
+
+    SX1262_WAIT_READY();
+    SX1262_CS_LOW();
+    (void)SX1262_TRANSFER_BYTE((uint8_t)opcode);
 
     for (uint32_t i = 0; i < length; i++) {
-        SX1262_TRANSFER_BYTE(data[i]);
+        uint8_t received = SX1262_TRANSFER_BYTE(params[i]);
+
+#ifdef SX1262_DEBUG
+        if (debug_buffer != NULL) {
+            debug_buffer[i] = received;
+        }
+#else
+        (void)received;
+#endif
     }
 
     SX1262_CS_HIGH();
     SX1262_DELAY_US(1);
 }
 
-static inline void SX1262_READ_COMMAND(
+static inline uint8_t SX1262_READ_COMMAND(
     SX1262_OPCODE opcode,
-    uint8_t *data,
+    uint8_t *buffer,
     uint32_t length
 ) {
     SX1262_WAIT_READY();
     SX1262_CS_LOW();
-    SX1262_TRANSFER_BYTE((uint8_t)opcode);
-    SX1262_TRANSFER_BYTE(0);
+    (void)SX1262_TRANSFER_BYTE((uint8_t)opcode);
+
+    uint8_t status = SX1262_TRANSFER_BYTE(0x00);
 
     for (uint32_t i = 0; i < length; i++) {
-        data[i] = SX1262_TRANSFER_BYTE(0);
+        buffer[i] = SX1262_TRANSFER_BYTE(0x00);
     }
 
     SX1262_CS_HIGH();
+    SX1262_DELAY_US(1);
+    return status;
 }
 
-static inline uint16_t SX1262_READ_U16(SX1262_OPCODE opcode) {
-    uint8_t data[2];
-    SX1262_READ_COMMAND(opcode, data, 2);
-    return ((uint16_t)data[0] << 8) | data[1];
+static inline void SX1262_WRITE_U8(
+    SX1262_OPCODE opcode,
+    uint8_t value,
+    uint8_t *debug_buffer
+) {
+    SX1262_WRITE_COMMAND(opcode, &value, debug_buffer, 1);
 }
 
 static inline void SX1262_WRITE_U16(
     SX1262_OPCODE opcode,
-    uint16_t value
+    uint16_t value,
+    uint8_t *debug_buffer
 ) {
-    uint8_t data[] = {
+    uint8_t params[] = {
         (uint8_t)(value >> 8),
         (uint8_t)value
     };
 
-    SX1262_WRITE_COMMAND(opcode, data, sizeof(data));
+    SX1262_WRITE_COMMAND(opcode, params, debug_buffer, sizeof(params));
 }
 
 static inline void SX1262_WRITE_U24(
     SX1262_OPCODE opcode,
-    uint32_t value
+    uint32_t value,
+    uint8_t *debug_buffer
 ) {
-    uint8_t data[] = {
+    uint8_t params[] = {
         (uint8_t)(value >> 16),
         (uint8_t)(value >> 8),
         (uint8_t)value
     };
 
-    SX1262_WRITE_COMMAND(opcode, data, sizeof(data));
+    SX1262_WRITE_COMMAND(opcode, params, debug_buffer, sizeof(params));
 }
 
-static inline void SX1262_WRITE_U8(
-    SX1262_OPCODE opcode,
-    uint8_t value
+static inline void SX1262_SetSleep(
+    uint8_t *debug_buffer,
+    SX1262_SLEEP_RTC sleep_rtc,
+    SX1262_SLEEP_START sleep_start
 ) {
-    SX1262_WRITE_COMMAND(opcode, &value, 1);
-}
+    uint8_t params = (uint8_t)((uint8_t)sleep_rtc |
+                               (uint8_t)sleep_start);
 
-static inline void SX1262_SET_SLEEP(
-    SX1262_SLEEP_START start,
-    SX1262_SLEEP_RTC rtc
-) {
-    SX1262_WRITE_U8(
+    SX1262_WRITE_COMMAND(
         SX1262_OPCODE_SET_SLEEP,
-        (uint8_t)(start | rtc)
+        &params,
+        debug_buffer,
+        1
     );
 
     SX1262_DELAY_US(500);
 }
 
-static inline void SX1262_SET_STANDBY(SX1262_STANDBY_MODE mode) {
-    SX1262_WRITE_U8(SX1262_OPCODE_SET_STANDBY, (uint8_t)mode);
+static inline void SX1262_SetStandby(
+    uint8_t *debug_buffer,
+    SX1262_STANDBY_MODE standby_mode
+) {
+    SX1262_WRITE_U8(
+        SX1262_OPCODE_SET_STANDBY,
+        (uint8_t)standby_mode,
+        debug_buffer
+    );
 }
 
-static inline void SX1262_SET_FS(void) {
-    SX1262_WRITE_COMMAND(SX1262_OPCODE_SET_FS, 0, 0);
+static inline void SX1262_SetFs(void) {
+    SX1262_SEND_OPCODE(SX1262_OPCODE_SET_FS);
 }
 
-static inline void SX1262_SET_TX(uint32_t timeout) {
-    SX1262_WRITE_U24(SX1262_OPCODE_SET_TX, timeout);
+static inline void SX1262_SetTx(
+    uint8_t *debug_buffer,
+    uint32_t timeout
+) {
+    SX1262_WRITE_U24(SX1262_OPCODE_SET_TX, timeout, debug_buffer);
 }
 
-static inline void SX1262_SET_RX(uint32_t timeout) {
-    SX1262_WRITE_U24(SX1262_OPCODE_SET_RX, timeout);
+static inline void SX1262_SetRx(
+    uint8_t *debug_buffer,
+    uint32_t timeout
+) {
+    SX1262_WRITE_U24(SX1262_OPCODE_SET_RX, timeout, debug_buffer);
 }
 
-static inline void SX1262_STOP_TIMER_ON_PREAMBLE(
+static inline void SX1262_StopTimerOnPreamble(
+    uint8_t *debug_buffer,
     SX1262_STOP_TIMER_MODE mode
 ) {
     SX1262_WRITE_U8(
         SX1262_OPCODE_STOP_TIMER_ON_PREAMBLE,
-        (uint8_t)mode
+        (uint8_t)mode,
+        debug_buffer
     );
 }
 
-static inline void SX1262_SET_RX_DUTY_CYCLE(
+static inline void SX1262_SetRxDutyCycle(
+    uint8_t *debug_buffer,
     uint32_t rx_period,
     uint32_t sleep_period
 ) {
-    uint8_t data[] = {
+    uint8_t params[] = {
         (uint8_t)(rx_period >> 16),
         (uint8_t)(rx_period >> 8),
         (uint8_t)rx_period,
@@ -410,62 +490,67 @@ static inline void SX1262_SET_RX_DUTY_CYCLE(
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_SET_RX_DUTY_CYCLE,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline void SX1262_SET_CAD(void) {
-    SX1262_WRITE_COMMAND(SX1262_OPCODE_SET_CAD, 0, 0);
+static inline void SX1262_SetCad(void) {
+    SX1262_SEND_OPCODE(SX1262_OPCODE_SET_CAD);
 }
 
-static inline void SX1262_SET_TX_CONTINUOUS_WAVE(void) {
-    SX1262_WRITE_COMMAND(
-        SX1262_OPCODE_SET_TX_CONTINUOUS_WAVE,
-        0,
-        0
-    );
+static inline void SX1262_SetTxContinuousWave(void) {
+    SX1262_SEND_OPCODE(SX1262_OPCODE_SET_TX_CONTINUOUS_WAVE);
 }
 
-static inline void SX1262_SET_TX_INFINITE_PREAMBLE(void) {
-    SX1262_WRITE_COMMAND(
-        SX1262_OPCODE_SET_TX_INFINITE_PREAMBLE,
-        0,
-        0
-    );
+static inline void SX1262_SetTxInfinitePreamble(void) {
+    SX1262_SEND_OPCODE(SX1262_OPCODE_SET_TX_INFINITE_PREAMBLE);
 }
 
-static inline void SX1262_SET_REGULATOR_MODE(
+static inline void SX1262_SetRegulatorMode(
+    uint8_t *debug_buffer,
     SX1262_REGULATOR_MODE mode
 ) {
     SX1262_WRITE_U8(
         SX1262_OPCODE_SET_REGULATOR_MODE,
-        (uint8_t)mode
+        (uint8_t)mode,
+        debug_buffer
     );
 }
 
-static inline void SX1262_CALIBRATE(uint8_t mask) {
-    SX1262_WRITE_U8(SX1262_OPCODE_CALIBRATE, mask);
+static inline void SX1262_Calibrate(
+    uint8_t *debug_buffer,
+    uint8_t calibration_mask
+) {
+    SX1262_WRITE_U8(
+        SX1262_OPCODE_CALIBRATE,
+        calibration_mask,
+        debug_buffer
+    );
 }
 
-static inline void SX1262_CALIBRATE_IMAGE(
+static inline void SX1262_CalibrateImage(
+    uint8_t *debug_buffer,
     uint8_t freq1,
     uint8_t freq2
 ) {
-    uint8_t data[] = { freq1, freq2 };
+    uint8_t params[] = { freq1, freq2 };
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_CALIBRATE_IMAGE,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline void SX1262_SET_PA_CONFIG(
+static inline void SX1262_SetPaConfig(
+    uint8_t *debug_buffer,
     uint8_t pa_duty_cycle,
     uint8_t hp_max
 ) {
-    uint8_t data[] = {
+    uint8_t params[] = {
         pa_duty_cycle,
         hp_max,
         0x00,
@@ -474,41 +559,74 @@ static inline void SX1262_SET_PA_CONFIG(
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_SET_PA_CONFIG,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline void SX1262_SET_RX_TX_FALLBACK_MODE(
+static inline void SX1262_SetRxTxFallbackMode(
+    uint8_t *debug_buffer,
     SX1262_FALLBACK_MODE mode
 ) {
     SX1262_WRITE_U8(
         SX1262_OPCODE_SET_RX_TX_FALLBACK_MODE,
-        (uint8_t)mode
+        (uint8_t)mode,
+        debug_buffer
     );
 }
 
-static inline void SX1262_WRITE_REGISTER(
+static inline void SX1262_WriteRegister(
+    uint8_t *debug_buffer,
     uint16_t address,
     const uint8_t *data,
     uint32_t length
 ) {
+#ifndef SX1262_DEBUG
+    (void)debug_buffer;
+#endif
+
     SX1262_WAIT_READY();
     SX1262_CS_LOW();
+    (void)SX1262_TRANSFER_BYTE(SX1262_OPCODE_WRITE_REGISTER);
 
-    SX1262_TRANSFER_BYTE(SX1262_OPCODE_WRITE_REGISTER);
-    SX1262_TRANSFER_BYTE((uint8_t)(address >> 8));
-    SX1262_TRANSFER_BYTE((uint8_t)address);
+    uint8_t received = SX1262_TRANSFER_BYTE((uint8_t)(address >> 8));
+
+#ifdef SX1262_DEBUG
+    if (debug_buffer != NULL) {
+        debug_buffer[0] = received;
+    }
+#else
+    (void)received;
+#endif
+
+    received = SX1262_TRANSFER_BYTE((uint8_t)address);
+
+#ifdef SX1262_DEBUG
+    if (debug_buffer != NULL) {
+        debug_buffer[1] = received;
+    }
+#else
+    (void)received;
+#endif
 
     for (uint32_t i = 0; i < length; i++) {
-        SX1262_TRANSFER_BYTE(data[i]);
+        received = SX1262_TRANSFER_BYTE(data[i]);
+
+#ifdef SX1262_DEBUG
+        if (debug_buffer != NULL) {
+            debug_buffer[i + 2U] = received;
+        }
+#else
+        (void)received;
+#endif
     }
 
     SX1262_CS_HIGH();
     SX1262_DELAY_US(1);
 }
 
-static inline void SX1262_READ_REGISTER(
+static inline uint8_t SX1262_ReadRegister(
     uint16_t address,
     uint8_t *data,
     uint32_t length
@@ -516,38 +634,62 @@ static inline void SX1262_READ_REGISTER(
     SX1262_WAIT_READY();
     SX1262_CS_LOW();
 
-    SX1262_TRANSFER_BYTE(SX1262_OPCODE_READ_REGISTER);
-    SX1262_TRANSFER_BYTE((uint8_t)(address >> 8));
-    SX1262_TRANSFER_BYTE((uint8_t)address);
-    SX1262_TRANSFER_BYTE(0);
+    (void)SX1262_TRANSFER_BYTE(SX1262_OPCODE_READ_REGISTER);
+    (void)SX1262_TRANSFER_BYTE((uint8_t)(address >> 8));
+    (void)SX1262_TRANSFER_BYTE((uint8_t)address);
+
+    uint8_t status = SX1262_TRANSFER_BYTE(0x00);
 
     for (uint32_t i = 0; i < length; i++) {
-        data[i] = SX1262_TRANSFER_BYTE(0);
+        data[i] = SX1262_TRANSFER_BYTE(0x00);
     }
 
     SX1262_CS_HIGH();
+    SX1262_DELAY_US(1);
+    return status;
 }
 
-static inline void SX1262_WRITE_BUFFER(
+static inline void SX1262_WriteBuffer(
+    uint8_t *debug_buffer,
     uint8_t offset,
     const uint8_t *data,
     uint32_t length
 ) {
+#ifndef SX1262_DEBUG
+    (void)debug_buffer;
+#endif
+
     SX1262_WAIT_READY();
     SX1262_CS_LOW();
 
-    SX1262_TRANSFER_BYTE(SX1262_OPCODE_WRITE_BUFFER);
-    SX1262_TRANSFER_BYTE(offset);
+    (void)SX1262_TRANSFER_BYTE(SX1262_OPCODE_WRITE_BUFFER);
+    uint8_t received = SX1262_TRANSFER_BYTE(offset);
+
+#ifdef SX1262_DEBUG
+    if (debug_buffer != NULL) {
+        debug_buffer[0] = received;
+    }
+#else
+    (void)received;
+#endif
 
     for (uint32_t i = 0; i < length; i++) {
-        SX1262_TRANSFER_BYTE(data[i]);
+        received = SX1262_TRANSFER_BYTE(data[i]);
+
+#ifdef SX1262_DEBUG
+        if (debug_buffer != NULL) {
+            debug_buffer[i + 1U] = received;
+        }
+#else
+        (void)received;
+#endif
     }
 
     SX1262_CS_HIGH();
     SX1262_DELAY_US(1);
 }
 
-static inline void SX1262_READ_BUFFER(
+static inline uint8_t SX1262_ReadBuffer(
     uint8_t offset,
     uint8_t *data,
     uint32_t length
@@ -555,24 +697,28 @@ static inline void SX1262_READ_BUFFER(
     SX1262_WAIT_READY();
     SX1262_CS_LOW();
 
-    SX1262_TRANSFER_BYTE(SX1262_OPCODE_READ_BUFFER);
-    SX1262_TRANSFER_BYTE(offset);
-    SX1262_TRANSFER_BYTE(0);
+    (void)SX1262_TRANSFER_BYTE(SX1262_OPCODE_READ_BUFFER);
+    (void)SX1262_TRANSFER_BYTE(offset);
+
+    uint8_t status = SX1262_TRANSFER_BYTE(0x00);
 
     for (uint32_t i = 0; i < length; i++) {
-        data[i] = SX1262_TRANSFER_BYTE(0);
+        data[i] = SX1262_TRANSFER_BYTE(0x00);
     }
 
     SX1262_CS_HIGH();
+    SX1262_DELAY_US(1);
+    return status;
 }
 
-static inline void SX1262_SET_DIO_IRQ_PARAMS(
+static inline void SX1262_SetDioIrqParams(
+    uint8_t *debug_buffer,
     uint16_t irq_mask,
     uint16_t dio1_mask,
     uint16_t dio2_mask,
     uint16_t dio3_mask
 ) {
-    uint8_t data[] = {
+    uint8_t params[] = {
         (uint8_t)(irq_mask >> 8),  (uint8_t)irq_mask,
         (uint8_t)(dio1_mask >> 8), (uint8_t)dio1_mask,
         (uint8_t)(dio2_mask >> 8), (uint8_t)dio2_mask,
@@ -581,33 +727,53 @@ static inline void SX1262_SET_DIO_IRQ_PARAMS(
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_SET_DIO_IRQ_PARAMS,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline uint16_t SX1262_GET_IRQ_STATUS(void) {
-    return SX1262_READ_U16(SX1262_OPCODE_GET_IRQ_STATUS);
+static inline uint8_t SX1262_GetIrqStatus(uint16_t *irq_status) {
+    uint8_t data[2];
+
+    uint8_t status = SX1262_READ_COMMAND(
+        SX1262_OPCODE_GET_IRQ_STATUS,
+        data,
+        sizeof(data)
+    );
+
+    *irq_status = (uint16_t)(((uint16_t)data[0] << 8) | data[1]);
+    return status;
 }
 
-static inline void SX1262_CLEAR_IRQ_STATUS(uint16_t mask) {
-    SX1262_WRITE_U16(SX1262_OPCODE_CLEAR_IRQ_STATUS, mask);
+static inline void SX1262_ClearIrqStatus(
+    uint8_t *debug_buffer,
+    uint16_t irq_mask
+) {
+    SX1262_WRITE_U16(
+        SX1262_OPCODE_CLEAR_IRQ_STATUS,
+        irq_mask,
+        debug_buffer
+    );
 }
 
-static inline void SX1262_SET_DIO2_AS_RF_SWITCH_CTRL(
+static inline void SX1262_SetDio2AsRfSwitchCtrl(
+    uint8_t *debug_buffer,
     SX1262_SWITCH enable
 ) {
     SX1262_WRITE_U8(
         SX1262_OPCODE_SET_DIO2_AS_RF_SWITCH_CTRL,
-        (uint8_t)enable
+        (uint8_t)enable,
+        debug_buffer
     );
 }
 
-static inline void SX1262_SET_DIO3_AS_TCXO_CTRL(
+static inline void SX1262_SetDio3AsTcxoCtrl(
+    uint8_t *debug_buffer,
     SX1262_TCXO_VOLTAGE voltage,
     uint32_t delay
 ) {
-    uint8_t data[] = {
+    uint8_t params[] = {
         (uint8_t)voltage,
         (uint8_t)(delay >> 16),
         (uint8_t)(delay >> 8),
@@ -616,17 +782,21 @@ static inline void SX1262_SET_DIO3_AS_TCXO_CTRL(
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_SET_DIO3_AS_TCXO_CTRL,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline void SX1262_SET_RF_FREQUENCY(uint32_t frequency_hz) {
+static inline void SX1262_SetRfFrequency(
+    uint8_t *debug_buffer,
+    uint32_t frequency_hz
+) {
     uint32_t value = (uint32_t)(
-        ((uint64_t)frequency_hz << 25) / 32000000ULL
+        ((uint64_t)frequency_hz << 25) / UINT64_C(32000000)
     );
 
-    uint8_t data[] = {
+    uint8_t params[] = {
         (uint8_t)(value >> 24),
         (uint8_t)(value >> 16),
         (uint8_t)(value >> 8),
@@ -635,55 +805,76 @@ static inline void SX1262_SET_RF_FREQUENCY(uint32_t frequency_hz) {
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_SET_RF_FREQUENCY,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline void SX1262_SET_PACKET_TYPE(SX1262_PACKET_TYPE type) {
+static inline void SX1262_SetPacketType(
+    uint8_t *debug_buffer,
+    SX1262_PACKET_TYPE packet_type
+) {
     SX1262_WRITE_U8(
         SX1262_OPCODE_SET_PACKET_TYPE,
-        (uint8_t)type
+        (uint8_t)packet_type,
+        debug_buffer
     );
 }
 
-static inline SX1262_PACKET_TYPE SX1262_GET_PACKET_TYPE(void) {
+static inline uint8_t SX1262_GetPacketType(
+    SX1262_PACKET_TYPE *packet_type
+) {
     uint8_t data;
-    SX1262_READ_COMMAND(SX1262_OPCODE_GET_PACKET_TYPE, &data, 1);
-    return (SX1262_PACKET_TYPE)data;
+
+    uint8_t status = SX1262_READ_COMMAND(
+        SX1262_OPCODE_GET_PACKET_TYPE,
+        &data,
+        1
+    );
+
+    *packet_type = (SX1262_PACKET_TYPE)data;
+    return status;
 }
 
-static inline void SX1262_SET_TX_PARAMS(
+static inline void SX1262_SetTxParams(
+    uint8_t *debug_buffer,
     int8_t power_dbm,
-    SX1262_RAMP_TIME ramp
+    SX1262_RAMP_TIME ramp_time
 ) {
-    uint8_t data[] = {
+    uint8_t params[] = {
         (uint8_t)power_dbm,
-        (uint8_t)ramp
+        (uint8_t)ramp_time
     };
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_SET_TX_PARAMS,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline void SX1262_SET_GFSK_MODULATION_PARAMS(
+static inline void SX1262_SetGfskModulationParams(
+    uint8_t *debug_buffer,
     uint32_t bitrate_bps,
     SX1262_GFSK_SHAPE shape,
     SX1262_GFSK_BANDWIDTH bandwidth,
     uint32_t deviation_hz
 ) {
+    if (bitrate_bps == 0U) {
+        return;
+    }
+
     uint32_t bitrate = (uint32_t)(
-        (32ULL * 32000000ULL) / bitrate_bps
+        (UINT64_C(32) * UINT64_C(32000000)) / bitrate_bps
     );
 
     uint32_t deviation = (uint32_t)(
-        ((uint64_t)deviation_hz << 25) / 32000000ULL
+        ((uint64_t)deviation_hz << 25) / UINT64_C(32000000)
     );
 
-    uint8_t data[] = {
+    uint8_t params[] = {
         (uint8_t)(bitrate >> 16),
         (uint8_t)(bitrate >> 8),
         (uint8_t)bitrate,
@@ -696,18 +887,20 @@ static inline void SX1262_SET_GFSK_MODULATION_PARAMS(
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_SET_MODULATION_PARAMS,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline void SX1262_SET_LORA_MODULATION_PARAMS(
+static inline void SX1262_SetLoraModulationParams(
+    uint8_t *debug_buffer,
     SX1262_LORA_SF sf,
     SX1262_LORA_BANDWIDTH bandwidth,
     SX1262_LORA_CODING_RATE coding_rate,
     SX1262_SWITCH low_data_rate_optimize
 ) {
-    uint8_t data[] = {
+    uint8_t params[] = {
         (uint8_t)sf,
         (uint8_t)bandwidth,
         (uint8_t)coding_rate,
@@ -716,12 +909,14 @@ static inline void SX1262_SET_LORA_MODULATION_PARAMS(
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_SET_MODULATION_PARAMS,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline void SX1262_SET_GFSK_PACKET_PARAMS(
+static inline void SX1262_SetGfskPacketParams(
+    uint8_t *debug_buffer,
     uint16_t preamble_length,
     SX1262_GFSK_PREAMBLE_DETECTOR preamble_detector,
     uint8_t sync_word_length,
@@ -731,7 +926,7 @@ static inline void SX1262_SET_GFSK_PACKET_PARAMS(
     SX1262_GFSK_CRC crc,
     SX1262_SWITCH whitening
 ) {
-    uint8_t data[] = {
+    uint8_t params[] = {
         (uint8_t)(preamble_length >> 8),
         (uint8_t)preamble_length,
         (uint8_t)preamble_detector,
@@ -745,19 +940,21 @@ static inline void SX1262_SET_GFSK_PACKET_PARAMS(
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_SET_PACKET_PARAMS,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline void SX1262_SET_LORA_PACKET_PARAMS(
+static inline void SX1262_SetLoraPacketParams(
+    uint8_t *debug_buffer,
     uint16_t preamble_length,
     SX1262_LORA_HEADER header,
     uint8_t payload_length,
     SX1262_SWITCH crc,
     SX1262_LORA_IQ iq
 ) {
-    uint8_t data[] = {
+    uint8_t params[] = {
         (uint8_t)(preamble_length >> 8),
         (uint8_t)preamble_length,
         (uint8_t)header,
@@ -768,19 +965,21 @@ static inline void SX1262_SET_LORA_PACKET_PARAMS(
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_SET_PACKET_PARAMS,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline void SX1262_SET_CAD_PARAMS(
+static inline void SX1262_SetCadParams(
+    uint8_t *debug_buffer,
     SX1262_CAD_SYMBOLS symbols,
     uint8_t detection_peak,
     uint8_t detection_min,
     SX1262_CAD_EXIT_MODE exit_mode,
     uint32_t timeout
 ) {
-    uint8_t data[] = {
+    uint8_t params[] = {
         (uint8_t)symbols,
         detection_peak,
         detection_min,
@@ -792,50 +991,49 @@ static inline void SX1262_SET_CAD_PARAMS(
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_SET_CAD_PARAMS,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline void SX1262_SET_BUFFER_BASE_ADDRESS(
+static inline void SX1262_SetBufferBaseAddress(
+    uint8_t *debug_buffer,
     uint8_t tx_base,
     uint8_t rx_base
 ) {
-    uint8_t data[] = { tx_base, rx_base };
+    uint8_t params[] = { tx_base, rx_base };
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_SET_BUFFER_BASE_ADDRESS,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline void SX1262_SET_LORA_SYMB_NUM_TIMEOUT(uint8_t symbols) {
+static inline void SX1262_SetLoraSymbNumTimeout(
+    uint8_t *debug_buffer,
+    uint8_t symbols
+) {
     SX1262_WRITE_U8(
         SX1262_OPCODE_SET_LORA_SYMB_NUM_TIMEOUT,
-        symbols
+        symbols,
+        debug_buffer
     );
 }
 
-static inline uint8_t SX1262_GET_STATUS(void) {
-    uint8_t status;
-
-    SX1262_WAIT_READY();
-    SX1262_CS_LOW();
-    SX1262_TRANSFER_BYTE(SX1262_OPCODE_GET_STATUS);
-    status = SX1262_TRANSFER_BYTE(0);
-    SX1262_CS_HIGH();
-
-    return status;
+static inline uint8_t SX1262_GetStatus(void) {
+    return SX1262_READ_COMMAND(SX1262_OPCODE_GET_STATUS, NULL, 0);
 }
 
-static inline void SX1262_GET_RX_BUFFER_STATUS(
+static inline uint8_t SX1262_GetRxBufferStatus(
     uint8_t *payload_length,
     uint8_t *start_pointer
 ) {
     uint8_t data[2];
 
-    SX1262_READ_COMMAND(
+    uint8_t status = SX1262_READ_COMMAND(
         SX1262_OPCODE_GET_RX_BUFFER_STATUS,
         data,
         sizeof(data)
@@ -843,64 +1041,76 @@ static inline void SX1262_GET_RX_BUFFER_STATUS(
 
     *payload_length = data[0];
     *start_pointer = data[1];
+    return status;
 }
 
-static inline void SX1262_GET_PACKET_STATUS(uint8_t data[3]) {
-    SX1262_READ_COMMAND(
+static inline uint8_t SX1262_GetPacketStatus(uint8_t data[3]) {
+    return SX1262_READ_COMMAND(
         SX1262_OPCODE_GET_PACKET_STATUS,
         data,
         3
     );
 }
 
-static inline uint8_t SX1262_GET_RSSI_INST(void) {
-    uint8_t data;
-
-    SX1262_READ_COMMAND(
+static inline uint8_t SX1262_GetRssiInst(uint8_t *rssi) {
+    return SX1262_READ_COMMAND(
         SX1262_OPCODE_GET_RSSI_INST,
-        &data,
+        rssi,
         1
     );
-
-    return data;
 }
 
-static inline void SX1262_GET_STATS(
+static inline uint8_t SX1262_GetStats(
     uint16_t *received,
     uint16_t *crc_errors,
     uint16_t *length_or_header_errors
 ) {
     uint8_t data[6];
 
-    SX1262_READ_COMMAND(
+    uint8_t status = SX1262_READ_COMMAND(
         SX1262_OPCODE_GET_STATS,
         data,
         sizeof(data)
     );
 
-    *received = ((uint16_t)data[0] << 8) | data[1];
-    *crc_errors = ((uint16_t)data[2] << 8) | data[3];
+    *received = (uint16_t)(((uint16_t)data[0] << 8) | data[1]);
+    *crc_errors = (uint16_t)(((uint16_t)data[2] << 8) | data[3]);
     *length_or_header_errors =
-        ((uint16_t)data[4] << 8) | data[5];
+        (uint16_t)(((uint16_t)data[4] << 8) | data[5]);
+
+    return status;
 }
 
-static inline void SX1262_RESET_STATS(void) {
-    uint8_t data[6] = { 0 };
+static inline void SX1262_ResetStats(uint8_t *debug_buffer) {
+    uint8_t params[6] = { 0 };
 
     SX1262_WRITE_COMMAND(
         SX1262_OPCODE_RESET_STATS,
-        data,
-        sizeof(data)
+        params,
+        debug_buffer,
+        sizeof(params)
     );
 }
 
-static inline uint16_t SX1262_GET_DEVICE_ERRORS(void) {
-    return SX1262_READ_U16(SX1262_OPCODE_GET_DEVICE_ERRORS);
+static inline uint8_t SX1262_GetDeviceErrors(uint16_t *errors) {
+    uint8_t data[2];
+
+    uint8_t status = SX1262_READ_COMMAND(
+        SX1262_OPCODE_GET_DEVICE_ERRORS,
+        data,
+        sizeof(data)
+    );
+
+    *errors = (uint16_t)(((uint16_t)data[0] << 8) | data[1]);
+    return status;
 }
 
-static inline void SX1262_CLEAR_DEVICE_ERRORS(void) {
-    SX1262_WRITE_U16(SX1262_OPCODE_CLEAR_DEVICE_ERRORS, 0);
+static inline void SX1262_ClearDeviceErrors(uint8_t *debug_buffer) {
+    SX1262_WRITE_U16(
+        SX1262_OPCODE_CLEAR_DEVICE_ERRORS,
+        0,
+        debug_buffer
+    );
 }
 
-
-#endif /* GOOFYHAL_SX1262_SX1262_H_ */
+#endif

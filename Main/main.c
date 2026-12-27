@@ -3,8 +3,7 @@
 #include "main.h"
 
 #include "../GoofyHAL_STM32F1XX/include.h"
-#define SX1262_WAIT_BUSY() while(!READ_IO_PORT(RADIO_BUSY_PORT, RADIO_BUSY_PIN)) {}
-
+#include "../GoofyHAL_SX1262/include.h"
 void USART1_Write(char ch) {
     while (!(USART1->SR & USART_SR_TXE));
     USART1->DR = (ch & 0xFF);
@@ -18,11 +17,12 @@ void USART1_SendString(char *str) {
 
 void USART1_IRQHandler(void) {
     if (USART1->SR & USART_SR_RXNE) {
-        uint8_t received_data = USART1->DR;
+        uint8_t received_data = (uint8_t)USART1->DR;
         USART1_Write(received_data);
     }
 }
 
+// i have no idea why this even exists
 void ENABLE_TX(void) {
 	CLEAR_IO_PORT(RADIO_RXEN_PORT, RADIO_RXEN_PIN);
 	WRITE_IO_PORT(RADIO_TXEN_PORT, RADIO_TXEN_PIN);
@@ -86,16 +86,21 @@ int main(void)
 	// pain lora
 	SETUP_IO_PORT(RADIO_NSS_PORT, RADIO_NSS_PIN, IO_PORT_MODE_OUTPUT_10MHZ, IO_PORT_CONFIG_OUTPUT_PUSH_PULL);
 	SETUP_IO_PORT(RADIO_TXEN_PORT, RADIO_TXEN_PIN, IO_PORT_MODE_OUTPUT_10MHZ, IO_PORT_CONFIG_OUTPUT_PUSH_PULL);
+	SETUP_IO_PORT(RADIO_NRESET_PORT, RADIO_NRESET_PIN, IO_PORT_MODE_OUTPUT_10MHZ, IO_PORT_CONFIG_OUTPUT_PUSH_PULL);
 	SETUP_IO_PORT(RADIO_RXEN_PORT, RADIO_RXEN_PIN, IO_PORT_MODE_OUTPUT_10MHZ, IO_PORT_CONFIG_OUTPUT_PUSH_PULL);
 	SETUP_IO_PORT(RADIO_DIO1_PORT, RADIO_DIO1_PIN, IO_PORT_MODE_INPUT, IO_PORT_CONFIG_INPUT_FLOATING);
 	SETUP_IO_PORT(RADIO_BUSY_PORT, RADIO_BUSY_PIN, IO_PORT_MODE_INPUT, IO_PORT_CONFIG_INPUT_FLOATING);
 
 	SPI_INITIALIZE(SPI_SETTING_SPI1_DEFAULT, SPI_CR1_MSTR | SPI_CR1_SSM | SPI_CR1_SSI | SPI_BAUD_RATE_DIV32, 0);
-	uint8_t kirk1[] = {0x80, 0};
-	SPI_TRANSMIT_DATA(2, kirk1);
-	uint8_t kirk2[] = {0x96, 1};
-	SPI_TRANSMIT_DATA(2, kirk2);
-	// 0xE1 (default) 0xE9 (default)
+
+	SX1262_RESET();
+	SX1262_WAKE();
+
+	SX1262_WAIT_READY();
+
+	USART1_SendString("Resetted SX1262\n");
+
+	SX1262_SetStandby(0, standby_mode);
 
 	// test function : turn a LED on when you press the key
 	while (1) {

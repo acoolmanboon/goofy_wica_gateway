@@ -12,41 +12,41 @@
 #ifndef GOOFYHAL_SX1262_CONFIG_H_
 #define GOOFYHAL_SX1262_CONFIG_H_
 
+// im too damn lazy to implement this
+//#define SX1262_DEBUG // turn this on if you want debugging
 
 #include "../GoofyHAL_STM32F1XX/include.h"
 #include "../Main/main.h"
 
-/**
- * @brief Delays the processor for a select period.
- * @param period Time to wait in microseconds
- */
+// Delays the processor (or whatever core is sending the commands) for specified microsecond period.
 static inline void SX1262_DELAY_US(uint32_t period) {
 	SYSTICK_DELAY_US(period);
 }
 
-/**
- * @brief Returns the status of the BUSY pin.
- * @return 1 or 0
- */
-static inline uint32_t SX1262_READ_BUSY() {
+// Returns the status of busy. Busy HIGH is 1, low is 0.
+static inline uint32_t SX1262_READ_BUSY(void) {
 	return READ_IO_PORT(RADIO_BUSY_PORT, RADIO_BUSY_PIN);
 }
 
-/**
- * @brief Enable the chip select
- */
-static inline void SX1262_CS_HIGH() {
+// Pull CS high
+static inline void SX1262_CS_HIGH(void) {
 	WRITE_IO_PORT(RADIO_NSS_PORT, RADIO_NSS_PIN);
 }
 
-/**
- * @brief Disable the chip select
- */
-static inline void SX1262_CS_LOW() {
+// Pull CS low
+static inline void SX1262_CS_LOW(void) {
 	CLEAR_IO_PORT(RADIO_NSS_PORT, RADIO_NSS_PIN);
 }
 
+// Reset on active LOW
+static inline void SX1262_RESET_ON(void) {
+	CLEAR_IO_PORT(RADIO_NRESET_PORT, RADIO_NRESET_PIN);
+}
 
+// Reset
+static inline void SX1262_RESET_OFF(void) {
+	WRITE_IO_PORT(RADIO_NRESET_PORT, RADIO_NRESET_PIN);
+}
 
 /**
  * @brief Writes a single bit through SPI and returns what is sent back
