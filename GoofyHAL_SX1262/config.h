@@ -15,7 +15,6 @@
 // im too damn lazy to implement this
 //#define SX1262_DEBUG // turn this on if you want debugging
 
-#include "../GoofyHAL_STM32F1XX/include.h"
 #include "../Main/main.h"
 
 // Delays the processor (or whatever core is sending the commands) for specified microsecond period.

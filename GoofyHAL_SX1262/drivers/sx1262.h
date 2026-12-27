@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include "config.h"
+#include "../config.h"
 
 typedef enum {
     SX1262_OPCODE_SET_SLEEP                  = 0x84,
