@@ -68,9 +68,9 @@ static inline void SX1262_CalibrateImage(uint8_t *debug_buffer, uint8_t freq1, u
     SX1262_WRITE_COMMAND(SX1262_OPCODE_CALIBRATE_IMAGE, params, debug_buffer, 2);
 }
 
-static inline svoid SX1262_SetPaConfig(uint8_t *debug_buffer, uint8_t pa_duty_cycle, uint8_t hp_max) {
+static inline void SX1262_SetPaConfig(uint8_t *debug_buffer, uint8_t pa_duty_cycle, uint8_t hp_max) {
     uint8_t params[] = {pa_duty_cycle, hp_max, 0x00, 0x01};
-    SX1262_WRITE_COMMAND(SX1262_OPCODE_SET_PA_CONFIG, params, debug_buffer, 3);
+    SX1262_WRITE_COMMAND(SX1262_OPCODE_SET_PA_CONFIG, params, debug_buffer, 4);
 }
 
 static inline void SX1262_SetRxTxFallbackMode(uint8_t *debug_buffer, SX1262_FALLBACK_MODE mode) {

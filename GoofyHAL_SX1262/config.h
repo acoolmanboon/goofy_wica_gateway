@@ -162,7 +162,7 @@ static inline uint8_t SX1262_READ_COMMAND(SX1262_OPCODE opcode, uint8_t *buffer,
 
 static inline void SX1262_WRITE_U8(SX1262_OPCODE opcode, uint8_t value, uint8_t *debug_buffer) {
     uint8_t params = value;
-    SX1262_WRITE_COMMAND(opcode, &params, debug_buffer, 2);
+    SX1262_WRITE_COMMAND(opcode, &params, debug_buffer, 1);
 }
 
 // this takes advantage of the arm cortex REV instruction to send MSB first easily

@@ -40,19 +40,9 @@ void ENABLE_RX(void) {
 	WRITE_IO_PORT(RADIO_RXEN_PORT, RADIO_RXEN_PIN);
 }
 
-#define giggity
 int main(void)
 {
-    uint8_t params = (uint8_t)(SX1262_SLEEP_RTC_ON | SX1262_SLEEP_WARM);
 
-    SX1262_WRITE_COMMAND(
-        SX1262_OPCODE_SET_SLEEP,
-        &params,
-        0,
-        1
-    );
-
-#ifndef giggity
 	// Setup HSE to be used as PLL to set a 72MHz clock
 	ENABLE_OSCILLATOR(CLOCK_OSCILLATOR_OFFSET_HSE);
 
@@ -145,5 +135,5 @@ int main(void)
 			WRITE_IO_PORT(IDK_PORT, LED_PIN);
 		}
 	}
-#endif
+
 }
