@@ -109,11 +109,13 @@ int main(void)
 
 	SX1262_SetStandby(0, SX1262_STANDBY_RC);
 	SX1262_SetRegulatorMode(0, SX1262_REGULATOR_DCDC);
-	SX1262_CalibrateImage(debug_buffer, 0xE1, 0xE9);
+	SX1262_CalibrateImage(0, 0xE1, 0xE9);
 	SX1262_SetStandby(0, SX1262_FALLBACK_STANDBY_XOSC);
 	SX1262_SetBufferBaseAddress(0, 0x00, 0x00);
 	SX1262_SetPacketType(0, SX1262_PACKET_LORA);
-	SX1262_WriteRegister(0, 0x0911 , 0x042f, 4); //i have no idea what im doing oh my god
+
+    static const uint8_t trim[2] = { 0x04, 0x2F };
+    SX1262_WriteRegister(0, 0x0911, trim, 2);
 
 	SX1262_SetLoraModulationParams(0, RADIO_SPREADING_FACTOR, RADIO_BANDWIDTH, RADIO_CODING_RATE, RADIO_LDRO);
 	SX1262_SetLoraPacketParams(0, RADIO_PREAMBLE, RADIO_HEADER, 16, RADIO_CRC, SX1262_LORA_IQ_STANDARD);
