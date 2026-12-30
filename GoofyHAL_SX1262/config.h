@@ -103,17 +103,18 @@ static inline void SX1262_RESET(void) {
 	SX1262_RESET_OFF();
 }
 
+#define SX1262_COMMAND_START() SX1262_WAIT_READY(); SX1262_CS_LOW()
+#define SX1262_COMMAND_END() SX1262_CS_HIGH(); SX1262_DELAY_US(1)
+
 static inline void SX1262_WAKE(void) {
-    SX1262_CS_LOW();
-    SX1262_DELAY_US(100);
+	SX1262_COMMAND_START();
     SX1262_WAIT_READY();
     SX1262_CS_HIGH();
     SX1262_DELAY_US(1);
 }
 
 static inline void SX1262_SEND_OPCODE(SX1262_OPCODE opcode) {
-    SX1262_WAIT_READY();
-    SX1262_CS_LOW();
+	SX1262_COMMAND_START();
     (void)SX1262_TRANSFER_BYTE((uint8_t)opcode);
     SX1262_CS_HIGH();
     SX1262_DELAY_US(1);
@@ -124,8 +125,7 @@ static inline void SX1262_WRITE_COMMAND(SX1262_OPCODE opcode, const uint8_t *par
     (void)debug_buffer;
 #endif
 
-    SX1262_WAIT_READY();
-    SX1262_CS_LOW();
+    SX1262_COMMAND_START();
     (void)SX1262_TRANSFER_BYTE((uint8_t)opcode);
 
     for (uint32_t i = 0; i < length; i++) {
@@ -145,8 +145,7 @@ static inline void SX1262_WRITE_COMMAND(SX1262_OPCODE opcode, const uint8_t *par
 }
 
 static inline uint8_t SX1262_READ_COMMAND(SX1262_OPCODE opcode, uint8_t *buffer, uint32_t length) {
-    SX1262_WAIT_READY();
-    SX1262_CS_LOW();
+	SX1262_COMMAND_START();
     (void)SX1262_TRANSFER_BYTE((uint8_t)opcode);
 
     uint8_t status = SX1262_TRANSFER_BYTE(0x00);
