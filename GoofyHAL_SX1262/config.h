@@ -12,9 +12,6 @@
 #ifndef GOOFYHAL_SX1262_CONFIG_H_
 #define GOOFYHAL_SX1262_CONFIG_H_
 
-// im too damn lazy to implement this
-//#define SX1262_DEBUG // turn this on if you want debugging
-
 #include "../Main/main.h"
 #include "../GoofyHAL_STM32F1XX/includes/stm32f103xb.h"
 
@@ -115,38 +112,29 @@ static inline void SX1262_WAKE(void) {
 
 static inline void SX1262_SEND_OPCODE(SX1262_OPCODE opcode) {
 	SX1262_COMMAND_START();
-    (void)SX1262_TRANSFER_BYTE((uint8_t)opcode);
-    SX1262_CS_HIGH();
-    SX1262_DELAY_US(1);
+    SX1262_TRANSFER_BYTE((uint8_t)opcode);
+    SX1262_COMMAND_END();
 }
 
 static inline void SX1262_WRITE_COMMAND(SX1262_OPCODE opcode, const uint8_t *params, uint8_t *debug_buffer, uint32_t length) {
-#ifndef SX1262_DEBUG
-    (void)debug_buffer;
-#endif
 
     SX1262_COMMAND_START();
-    (void)SX1262_TRANSFER_BYTE((uint8_t)opcode);
+    SX1262_TRANSFER_BYTE((uint8_t)opcode);
 
     for (uint32_t i = 0; i < length; i++) {
-        uint8_t received = SX1262_TRANSFER_BYTE(params[i]);
-
-#ifdef SX1262_DEBUG
-        if (debug_buffer != NULL) {
-            debug_buffer[i] = received;
-        }
-#else
-        (void)received;
-#endif
+    	if (debug_buffer) {
+    		debug_buffer[i] = SX1262_TRANSFER_BYTE(params[i]);
+    	} else {
+    		SX1262_TRANSFER_BYTE(params[i]);
+    	}
     }
 
-    SX1262_CS_HIGH();
-    SX1262_DELAY_US(1);
+    SX1262_COMMAND_END();
 }
 
 static inline uint8_t SX1262_READ_COMMAND(SX1262_OPCODE opcode, uint8_t *buffer, uint32_t length) {
 	SX1262_COMMAND_START();
-    (void)SX1262_TRANSFER_BYTE((uint8_t)opcode);
+    SX1262_TRANSFER_BYTE((uint8_t)opcode);
 
     uint8_t status = SX1262_TRANSFER_BYTE(0x00);
 
@@ -154,8 +142,7 @@ static inline uint8_t SX1262_READ_COMMAND(SX1262_OPCODE opcode, uint8_t *buffer,
         buffer[i] = SX1262_TRANSFER_BYTE(0x00);
     }
 
-    SX1262_CS_HIGH();
-    SX1262_DELAY_US(1);
+    SX1262_COMMAND_END();
     return status;
 }
 
@@ -166,7 +153,7 @@ static inline void SX1262_WRITE_U8(SX1262_OPCODE opcode, uint8_t value, uint8_t 
 
 // this takes advantage of the arm cortex REV instruction to send MSB first easily
 static inline void SX1262_WRITE_U16(SX1262_OPCODE opcode, uint16_t value, uint8_t *debug_buffer) {
-    uint32_t params = __REV(value) >> 16;
+    uint32_t params = __REV16(value);
 
     SX1262_WRITE_COMMAND(opcode, (uint8_t*)&params, debug_buffer, 2);
 }

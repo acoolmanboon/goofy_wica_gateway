@@ -78,61 +78,32 @@ static inline void SX1262_SetRxTxFallbackMode(uint8_t *debug_buffer, SX1262_FALL
 }
 
 static inline void SX1262_WriteRegister(uint8_t *debug_buffer, uint16_t address, const uint8_t *data, uint32_t length) {
-#ifndef SX1262_DEBUG
-    (void)debug_buffer;
-#endif
-
-    SX1262_WAIT_READY();
-    SX1262_CS_LOW();
-    (void)SX1262_TRANSFER_BYTE(SX1262_OPCODE_WRITE_REGISTER);
+	SX1262_COMMAND_START();
+    SX1262_TRANSFER_BYTE(SX1262_OPCODE_WRITE_REGISTER);
 
     uint8_t received = SX1262_TRANSFER_BYTE((uint8_t)(address >> 8));
-
-#ifdef SX1262_DEBUG
-    if (debug_buffer != NULL) {
-        debug_buffer[0] = received;
-    }
-#else
-    (void)received;
-#endif
+    if (debug_buffer) debug_buffer[0] = received;
 
     received = SX1262_TRANSFER_BYTE((uint8_t)address);
+    if (debug_buffer) debug_buffer[1] = received;
 
-#ifdef SX1262_DEBUG
-    if (debug_buffer != NULL) {
-        debug_buffer[1] = received;
-    }
-#else
-    (void)received;
-#endif
-
-    for (uint32_t i = 0; i < length; i++) {
+    for (uint32_t i = 2; i < length + 2; i++) {
         received = SX1262_TRANSFER_BYTE(data[i]);
 
-#ifdef SX1262_DEBUG
         if (debug_buffer != NULL) {
-            debug_buffer[i + 2U] = received;
+            debug_buffer[i] = received;
         }
-#else
-        (void)received;
-#endif
     }
 
-    SX1262_CS_HIGH();
-    SX1262_DELAY_US(1);
+    SX1262_COMMAND_END();
 }
 
-static inline uint8_t SX1262_ReadRegister(
-    uint16_t address,
-    uint8_t *data,
-    uint32_t length
-) {
-    SX1262_WAIT_READY();
-    SX1262_CS_LOW();
+static inline uint8_t SX1262_ReadRegister(uint16_t address, uint8_t *data, uint32_t length) {
+	SX1262_COMMAND_START();
 
-    (void)SX1262_TRANSFER_BYTE(SX1262_OPCODE_READ_REGISTER);
-    (void)SX1262_TRANSFER_BYTE((uint8_t)(address >> 8));
-    (void)SX1262_TRANSFER_BYTE((uint8_t)address);
+    SX1262_TRANSFER_BYTE(SX1262_OPCODE_READ_REGISTER);
+    SX1262_TRANSFER_BYTE((uint8_t)(address >> 8));
+    SX1262_TRANSFER_BYTE((uint8_t)address);
 
     uint8_t status = SX1262_TRANSFER_BYTE(0x00);
 
@@ -140,49 +111,26 @@ static inline uint8_t SX1262_ReadRegister(
         data[i] = SX1262_TRANSFER_BYTE(0x00);
     }
 
-    SX1262_CS_HIGH();
-    SX1262_DELAY_US(1);
+    SX1262_COMMAND_END();
     return status;
 }
 
-static inline void SX1262_WriteBuffer(
-    uint8_t *debug_buffer,
-    uint8_t offset,
-    const uint8_t *data,
-    uint32_t length
-) {
-#ifndef SX1262_DEBUG
-    (void)debug_buffer;
-#endif
+static inline void SX1262_WriteBuffer(uint8_t *debug_buffer, uint8_t offset, const uint8_t *data, uint32_t length) {
+	SX1262_COMMAND_START();
 
-    SX1262_WAIT_READY();
-    SX1262_CS_LOW();
-
-    (void)SX1262_TRANSFER_BYTE(SX1262_OPCODE_WRITE_BUFFER);
+    SX1262_TRANSFER_BYTE(SX1262_OPCODE_WRITE_BUFFER);
     uint8_t received = SX1262_TRANSFER_BYTE(offset);
+    if (debug_buffer) debug_buffer[0] = received;
 
-#ifdef SX1262_DEBUG
-    if (debug_buffer != NULL) {
-        debug_buffer[0] = received;
-    }
-#else
-    (void)received;
-#endif
 
     for (uint32_t i = 0; i < length; i++) {
-        received = SX1262_TRANSFER_BYTE(data[i]);
-
-#ifdef SX1262_DEBUG
-        if (debug_buffer != NULL) {
-            debug_buffer[i + 1U] = received;
-        }
-#else
-        (void)received;
-#endif
+    	received = SX1262_TRANSFER_BYTE(data[i]);
+		if (debug_buffer != NULL) {
+			debug_buffer[i] = received;
+		}
     }
 
-    SX1262_CS_HIGH();
-    SX1262_DELAY_US(1);
+    SX1262_COMMAND_END();
 }
 
 static inline uint8_t SX1262_ReadBuffer(
@@ -207,18 +155,17 @@ static inline uint8_t SX1262_ReadBuffer(
     return status;
 }
 
-static inline void SX1262_SetDioIrqParams(
-    uint8_t *debug_buffer,
-    uint16_t irq_mask,
-    uint16_t dio1_mask,
-    uint16_t dio2_mask,
-    uint16_t dio3_mask
-) {
+static inline void SX1262_SetDioIrqParams(uint8_t *debug_buffer, uint16_t irq_mask, uint16_t dio1_mask, uint16_t dio2_mask, uint16_t dio3_mask) {
     uint8_t params[] = {
         (uint8_t)(irq_mask >> 8),  (uint8_t)irq_mask,
         (uint8_t)(dio1_mask >> 8), (uint8_t)dio1_mask,
         (uint8_t)(dio2_mask >> 8), (uint8_t)dio2_mask,
         (uint8_t)(dio3_mask >> 8), (uint8_t)dio3_mask
+    };
+
+    // An IQ too low?!
+    uint32_t giggity[] = {
+
     };
 
     SX1262_WRITE_COMMAND(
