@@ -156,24 +156,7 @@ static inline uint8_t SX1262_ReadBuffer(
 }
 
 static inline void SX1262_SetDioIrqParams(uint8_t *debug_buffer, uint16_t irq_mask, uint16_t dio1_mask, uint16_t dio2_mask, uint16_t dio3_mask) {
-    uint8_t params[] = {
-        (uint8_t)(irq_mask >> 8),  (uint8_t)irq_mask,
-        (uint8_t)(dio1_mask >> 8), (uint8_t)dio1_mask,
-        (uint8_t)(dio2_mask >> 8), (uint8_t)dio2_mask,
-        (uint8_t)(dio3_mask >> 8), (uint8_t)dio3_mask
-    };
-
-    // An IQ too low?!
-    uint32_t giggity[] = {
-
-    };
-
-    SX1262_WRITE_COMMAND(
-        SX1262_OPCODE_SET_DIO_IRQ_PARAMS,
-        params,
-        debug_buffer,
-        sizeof(params)
-    );
+    SX1262_WRITE_U16_4(SX1262_OPCODE_SET_DIO_IRQ_PARAMS, irq_mask, dio1_mask, dio2_mask, dio3_mask, debug_buffer);
 }
 
 static inline uint8_t SX1262_GetIrqStatus(uint16_t *irq_status) {
@@ -189,33 +172,15 @@ static inline uint8_t SX1262_GetIrqStatus(uint16_t *irq_status) {
     return status;
 }
 
-static inline void SX1262_ClearIrqStatus(
-    uint8_t *debug_buffer,
-    uint16_t irq_mask
-) {
-    SX1262_WRITE_U16(
-        SX1262_OPCODE_CLEAR_IRQ_STATUS,
-        irq_mask,
-        debug_buffer
-    );
+static inline void SX1262_ClearIrqStatus(uint8_t *debug_buffer, uint16_t irq_mask) {
+    SX1262_WRITE_U16(SX1262_OPCODE_CLEAR_IRQ_STATUS, irq_mask, debug_buffer);
 }
 
-static inline void SX1262_SetDio2AsRfSwitchCtrl(
-    uint8_t *debug_buffer,
-    SX1262_SWITCH enable
-) {
-    SX1262_WRITE_U8(
-        SX1262_OPCODE_SET_DIO2_AS_RF_SWITCH_CTRL,
-        (uint8_t)enable,
-        debug_buffer
-    );
+static inline void SX1262_SetDio2AsRfSwitchCtrl(uint8_t *debug_buffer, SX1262_SWITCH enable) {
+    SX1262_WRITE_U8(SX1262_OPCODE_SET_DIO2_AS_RF_SWITCH_CTRL, (uint8_t)enable, debug_buffer);
 }
 
-static inline void SX1262_SetDio3AsTcxoCtrl(
-    uint8_t *debug_buffer,
-    SX1262_TCXO_VOLTAGE voltage,
-    uint32_t delay
-) {
+static inline void SX1262_SetDio3AsTcxoCtrl(uint8_t *debug_buffer, SX1262_TCXO_VOLTAGE voltage, uint32_t delay) {
     uint8_t params[] = {
         (uint8_t)voltage,
         (uint8_t)(delay >> 16),

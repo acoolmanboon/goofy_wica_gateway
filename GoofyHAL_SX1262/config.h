@@ -158,6 +158,21 @@ static inline void SX1262_WRITE_U16(SX1262_OPCODE opcode, uint16_t value, uint8_
     SX1262_WRITE_COMMAND(opcode, (uint8_t*)&params, debug_buffer, 2);
 }
 
+static inline void SX1262_WRITE_U16_4(SX1262_OPCODE opcode, uint16_t value1, uint16_t value2, uint16_t value3, uint16_t value4, uint8_t *debug_buffer) {
+	// An IQ too low?!
+	uint32_t params[] = {
+		__REV16((uint32_t)((value2 << 16) | value1)),
+		__REV16((uint32_t)((value4 << 16) | value3))
+	};
+
+	SX1262_WRITE_COMMAND(
+		SX1262_OPCODE_SET_DIO_IRQ_PARAMS,
+		(uint8_t*)params,
+		debug_buffer,
+		8
+	);
+}
+
 // why would it be MSB first?!?!?!?!?!??!?!?!?!?!?!?
 static inline void SX1262_WRITE_U24(SX1262_OPCODE opcode, uint32_t value, uint8_t *debug_buffer) {
     uint32_t params = __REV(value) >> 8;
